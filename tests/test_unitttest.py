@@ -21,7 +21,6 @@ def test_chatbot():
 
         assert response['messages'][-1].content == "You should eat chicken rice"
 
-
 def test_flight_parser():
 
     fake_llm = MagicMock()
