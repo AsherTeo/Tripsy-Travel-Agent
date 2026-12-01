@@ -18,4 +18,4 @@ class TravelState(MessagesState):
     try_again : str
 
 class ItineraryState(MessagesState):
-    itinerary_parser = ItineraryParams | None
+    itinerary_params = ItineraryParams | None

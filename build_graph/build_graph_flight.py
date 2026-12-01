@@ -1,11 +1,7 @@
 from langgraph.graph import START, END, StateGraph
 from langgraph.checkpoint.memory import InMemorySaver 
-#from chatbot.simple_chatbot import *
 from states import TravelState
-from router import router_node
 from flight.flight_nodes import *
-from itinerary.itinerary_nodes import itineary_parser
-
 
 builder = StateGraph(TravelState)
 builder.add_node('flight_parser', flight_parser)
@@ -18,7 +14,6 @@ builder.add_node('return_flight_api', return_flight_api)
 builder.add_node('select_return_flight_options', select_return_flight_options)
 builder.add_node('summary_chosen_flight', summary_chosen_flight)
 builder.add_node('flight_end', flight_end)
-
 
 
 ##################################################### Connect Nodes #######################################################
