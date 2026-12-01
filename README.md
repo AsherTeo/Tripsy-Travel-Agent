@@ -20,4 +20,4 @@ systemctl --user restart hermes-gateway   # then send /new in Telegram
 
 If the install ends with a `cua-driver` warning, it's optional. Run `sudo apt install -y libxi6` and `hermes pm install cua-driver` to fix it.
 
-Keep API keys and the bot token out of this repo. Use a `.env` file and list the variable names in `.env.example`.
+
