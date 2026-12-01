@@ -8,7 +8,6 @@ from itinerary.itinerary_nodes import itineary_parser
 
 
 builder = StateGraph(TravelState)
-#builder.add_node('chatbot_node', chatbot)
 builder.add_node('flight_parser', flight_parser)
 builder.add_node('outbound_flight_api', outbound_flight_api)
 builder.add_node('select_onbound_flight_options', select_onbound_flight_options)
@@ -20,12 +19,9 @@ builder.add_node('select_return_flight_options', select_return_flight_options)
 builder.add_node('summary_chosen_flight', summary_chosen_flight)
 builder.add_node('flight_end', flight_end)
 
-builder.add_node('itineary_parser', itineary_parser)
+
 
 ##################################################### Connect Nodes #######################################################
-
-# builder.add_conditional_edges(START, router_node, {'chatbot': 'chatbot_node', 'flight_search': 'flight_parser', 'itineary_search': 'itineary_parser'})
-# builder.add_edge('chatbot_node', END)
 
 builder.add_edge(START, 'flight_parser')
 builder.add_edge('flight_parser', 'outbound_flight_api')
