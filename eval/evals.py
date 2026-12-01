@@ -6,7 +6,7 @@ sys.path.append(str(ROOT))
 
 from langsmith import Client, evaluate, traceable
 from uuid import uuid4
-from build_graph import graph
+from build_graph.build_graph_flight import graph
 from langgraph.types import Command
 from eval.generate_dataset import gnr_dateset, get_answer
 from eval.metrics import eval_parser, eval_result

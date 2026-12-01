@@ -100,25 +100,27 @@ def select_onbound_flight_options(state:TravelState):
     Summary the flight and append into a list 
     """
     options = summary_flight(state['flight_outbound_results'])
-    options_list = []
+    options_list = [numbered(i, o) for i, o in enumerate(options, 1)]
 
-    for i, o in enumerate(options, 1):
-        text = f" {i}) ${o['price']} | {o['airline']} | {o['departure_airport']} | {o['departure_time']} → {o['arrival_airport']} {o['arrival_time']}"  
-        options_list.append(text)
+    # for i, o in enumerate(options, 1):
+    #     text = f" {i}) ${o['price']} | {o['airline']} | {o['departure_airport']} | {o['departure_time']} → {o['arrival_airport']} {o['arrival_time']}"  
+    #     options_list.append(text)
 
     """
     Append the options into the prompt for interrupt
     """
     n = len(options)
-    date = state['flight_params']['outbound_date']
-    texts = f"Flights on {date}, please select one:\n" + "\n".join(options_list)
-    prompt = texts + '\n' + f'Please enter a flight number from 1 to {n}'
+    date = datetime.strptime(state['flight_params']['outbound_date'], '%Y-%m-%d').strftime('%d %b %Y')
+    #texts = f"Flights on {date}, please select one:\n" + "\n".join(options_list)
+    prompt = (f"✈️ Outbound flights · {date}\n\n"
+              + "\n\n".join(options_list)
+              + f"\n\nReply with a number (1-{n})")
     valid = [str(i) for i in range(1, n + 1)]
 
     answer = interrupt(prompt)
 
     while str(answer).strip() not in valid:
-        answer = interrupt(f'Invalid. Please enter a flight number from 1 to {n}')
+        answer = interrupt(f'Please enter a number from 1 to {n}')
 
     choice = int(answer)
   
@@ -177,25 +179,28 @@ def select_return_flight_options(state:TravelState):
     Summary the flight and append into a list 
     """
     options = summary_flight(state['flight_return_results'])
-    options_list = []
+    options_list = [numbered(i, o) for i, o in enumerate(options, 1)]
 
-    for i, o in enumerate(options, 1):
-        text = f" {i}) ${o['price']} | {o['airline']} | {o['departure_airport']} | {o['departure_time']} → {o['arrival_airport']} {o['arrival_time']}"  
-        options_list.append(text)
+    # for i, o in enumerate(options, 1):
+    #     text = f" {i}) ${o['price']} | {o['airline']} | {o['departure_airport']} | {o['departure_time']} → {o['arrival_airport']} {o['arrival_time']}"  
+    #     options_list.append(text)
 
     """
     Append the options into the prompt for interrupt
     """
     n = len(options)
-    date = state['flight_params']['return_date']
-    texts = f"Flights on {date}, please select one:\n" + "\n".join(options_list)
-    prompt = texts + '\n' + f'Please enter a flight number from 1 to {n}'
+    date = datetime.strptime(state['flight_params']['return_date'], '%Y-%m-%d').strftime('%d %b %Y')
+    #texts = f"Flights on {date}, please select one:\n" + "\n".join(options_list)
+    prompt = (f"✈️ Return flights · {date}\n\n"
+              + "\n\n".join(options_list)
+              + f"\n\nReply with a number (1-{n})")
+    
     valid = [str(i) for i in range(1, n + 1)]
 
     answer = interrupt(prompt)
 
     while str(answer).strip() not in valid:
-        answer = interrupt(f'Invalid. Please enter a flight number from 1 to {n}')
+        answer = interrupt(f'Please enter a number from 1 to {n}')
 
     choice = int(answer)
     
@@ -205,35 +210,63 @@ def select_return_flight_options(state:TravelState):
         'flight_return_params': options_list[choice - 1]
     }
     
+import re 
 
-def summary_chosen_flight(state:TravelState):
+# def summary_chosen_flight(state:TravelState):
 
-    outbound_flight = state['flight_outbound_picked']['flights']
+#     outbound_flight = state['flight_outbound_picked']['flights']
+#     price = 0
 
-    if state['flight_params']['type'] == 2:
-        outbound_value = state['flight_outbound_params']
-        price = int(outbound_value.split("|")[0].split("$")[1])
-        text = (
-                "========== ✈️ Your trip summary ========== \n\n"
-                f"Outbound\n   {fmt_leg(outbound_flight)}\n\n"
-                f"Total (round trip): ${price}")
+#     if state['flight_params']['type'] == 2:
+#         outbound_value = state['flight_outbound_params']
+#         match = re.search(r"\$\d+(?:\.\d+)?", outbound_value)
+#         if match:
+#             price = match.group(0)
+#         price = int(outbound_value.split("|")[0].split("$")[1])
+#         text = (
+#                 "========== ✈️ Your trip summary ========== \n\n"
+#                 f"Outbound\n   {fmt_leg(outbound_flight)}\n\n"
+#                 f"Total (round trip): ${price}")
         
-        return {'messages': [{'role': 'assistant', 'content': text}]}
+#         return {'messages': [{'role': 'assistant', 'content': text}]}
     
-    else:
-        return_flight = state['flight_return_picked']['flights']
-        return_value = state['flight_return_params']
+#     else:
+#         return_flight = state['flight_return_picked']['flights']
+#         return_value = state['flight_return_params']
+#         match = re.search(r"\$\d+(?:\.\d+)?", return_value)
+#         if match:
+#             price = match.group(0)
+    
+#         #price = int(return_value.split("|")[0].split("$")[1])
 
-        price = int(return_value.split("|")[0].split("$")[1])
+#         text = (
+#             "========== ✈️ Your trip summary ========== \n\n"
+#             f"Outbound\n   {fmt_leg(outbound_flight)}\n\n"
+#             f"Return\n   {fmt_leg(return_flight)}\n\n"
+#             f"Total (round trip): {price}"
+#         )
+#     return {'messages': [{'role': 'assistant', 'content': text}]}
 
-        text = (
-            "========== ✈️ Your trip summary ========== \n\n"
-            f"Outbound\n   {fmt_leg(outbound_flight)}\n\n"
-            f"Return\n   {fmt_leg(return_flight)}\n\n"
-            f"Total (round trip): ${price}"
-        )
-    return {'messages': [{'role': 'assistant', 'content': text}]}
+def summary_chosen_flight(state: TravelState):
+    out = state['flight_outbound_picked']
+    cur = state['flight_params'].get('currency', '')
 
+    if state['flight_params']['type'] == 2:                
+        parts = [
+            "✅ Trip confirmed",
+            leg_block("Outbound", "🛫", out['flights']),
+            f"💰 Total (one-way): {money(out.get('price'), cur)}",
+        ]
+    else:                                                    
+        ret = state['flight_return_picked']
+        parts = [
+            "✅ Trip confirmed",
+            leg_block("Outbound", "🛫", out['flights']),
+            leg_block("Return", "🛬", ret['flights']),
+            f"💰 Total (round trip): {money(ret.get('price'), cur)}",
+        ]
+
+    return {'messages': [{'role': 'assistant', 'content': "\n\n".join(parts)}]}
 
 def flight_end(state:TravelState):
 

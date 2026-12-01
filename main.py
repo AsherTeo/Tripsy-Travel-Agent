@@ -1,5 +1,5 @@
 from uuid import uuid4
-from build_graph import graph
+from build_graph.build_graph_flight import graph
 from langgraph.types import Command
 
 config = {'configurable': {'thread_id': str(uuid4())}}
