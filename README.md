@@ -85,4 +85,13 @@ Send `/new` in Telegram to start a fresh session.
 
 ```bash
 sudo docker logs -f {YOUR AGENT NAME}   
+
 ```
+Modify the tools 
+```bash
+hermes tools
+```
+[] 🔍 Web Search & Scraping  (web_search, web_extract)
+[] 🌐 Browser Automation  (navigate, click, type, scroll)
+[] 📋 Task Planning  (todo_list)
+[✓] 🔌 A2A  (A2A (Agent-to-Agent) 
