@@ -91,7 +91,14 @@ Modify the tools
 ```bash
 hermes tools
 ```
-[] 🔍 Web Search & Scraping  (web_search, web_extract)
-[] 🌐 Browser Automation  (navigate, click, type, scroll)
-[] 📋 Task Planning  (todo_list)
-[✓] 🔌 A2A  (A2A (Agent-to-Agent) 
+
+1. Choose **Configure 📱 Telegram** (the platform your bot uses).
+2. Use ↑/↓ to move and **Space** to tick or untick, then **Enter** to save.
+3. Set the checklist like this:
+
+```text
+[ ] 🔍 Web Search & Scraping   (web_search, web_extract)
+[ ] 🌐 Browser Automation      (navigate, click, type, scroll)
+[ ] 👥 Task Delegation         (delegate_task)
+[✓] 🔌 A2A                     (a2a_call)
+```
