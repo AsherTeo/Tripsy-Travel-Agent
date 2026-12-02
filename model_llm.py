@@ -3,7 +3,7 @@ from langchain_openrouter import ChatOpenRouter
 from dotenv import load_dotenv
 from functools import lru_cache
 
-load_dotenv()
+load_dotenv(override=True)
 
 # @lru_cache
 # def load_llm():

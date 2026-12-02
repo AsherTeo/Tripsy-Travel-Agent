@@ -93,16 +93,16 @@ if __name__ == '__main__':
     """
     Run parser first if no error then run the graph
     """
-    # evaluate(
-    #     run_parser,
-    #     data = dataset_name,
-    #     evaluators= [eval_parser],
-    #     experiment_prefix= 'parser'
-    # ) 
-
     evaluate(
-        run_graph,
-        data=dataset_name,
-        evaluators=[eval_result],
-        experiment_prefix= 'result'
-    )
+        run_parser,
+        data = dataset_name,
+        evaluators= [eval_parser],
+        experiment_prefix= 'parser'
+    ) 
+
+    # evaluate(
+    #     run_graph,
+    #     data=dataset_name,
+    #     evaluators=[eval_result],
+    #     experiment_prefix= 'result'
+    # )
