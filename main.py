@@ -1,9 +1,18 @@
 from uuid import uuid4
-from build_graph.build_graph_flight import graph
+from build_graph.build_graph_itinerary import graph
 from langgraph.types import Command
 
-# config = {'configurable': {'thread_id': str(uuid4())}}
-# shown = 0
+config = {'configurable': {'thread_id': str(uuid4())}}
+shown = 0
+
+while True:
+    question = input("Users: ")
+    if question == 'exit':
+        break 
+
+    response = graph.invoke({'messages':[{'role': 'user', 'content': question}]}, config)
+
+    print(response['messages'][-1].content)
 
 # while True:
 #     question = input("Users: ")
@@ -26,4 +35,3 @@ from langgraph.types import Command
 #             print("AI:", m.content, "\n\n")
 
 #     shown = len(response['messages'])
-

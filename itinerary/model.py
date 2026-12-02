@@ -12,7 +12,7 @@ class ItineraryParams(BaseModel):
     start_date: str = Field(description="Departure date in YYYY-MM-DD format, e.g. 2026-12-01")
     end_date: str = Field(description="Return date in YYYY-MM-DD format")
     interests: Optional[List[Interest]] = Field(default= None, description="Activities the user likes. Leave null if the user did not say.")
-    cuisine: List[str] = Field(default= 'local', description= "Cuisines wanted, lowercase, e.g. 'chinese food' -> 'chinese'"),
+    cuisine: List[str] = Field(default_factory=lambda: ['local'],description="Cuisines wanted, lowercase, e.g. 'chinese food' -> 'chinese'")
     food_types: Optional[List[str]]= Field(default=None, description="e.g. street food, fine dining, cafes")
     places_per_day: int = Field(default=3, description="Places to visit per day")
 
