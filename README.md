@@ -92,7 +92,7 @@ Modify the tools
 hermes tools
 ```
 
-1. Choose **Configure 📱 Telegram** (the platform your bot uses).
+1. Choose **Configure 🖥️  CLI  ** .
 2. Use ↑/↓ to move and **Space** to tick or untick, then **Enter** to save.
 3. Set the checklist like this:
 
