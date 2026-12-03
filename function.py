@@ -17,12 +17,18 @@ def get_best_flight(results, n = 5):
   
     return {"Total_Flight": cheapest}
 
-def summary_flight(results):
+def hour_min(minutes):
+    h = minutes //60 
+    min = minutes % 60 
+    return f'{h}hr {min}min'
+
+def summary_flight(results, currency):
     summary = []
 
     for i, result in enumerate(results['Total_Flight']):
-    
         price = result.get('price')
+        type = result.get('type')
+        total_duration = result.get('total_duration')
         if price is None:
             continue
         flights = result['flights']
@@ -36,7 +42,10 @@ def summary_flight(results):
         airline = flights[0]['airline']
 
         summary.append({
+                        "currency": currency,
                         "price": price, 
+                        "type":type, 
+                        'total_duration':hour_min(total_duration),
                         "airline": airline, 
                         'flight_number':flight_number,
                         "departure_airport": departure_airport,
@@ -46,23 +55,11 @@ def summary_flight(results):
                     })
     return summary
 
-def fmt_leg(f):
-    departure = f[0]['departure_airport']
-    arrival = f[0]['arrival_airport']
-
-    dep = datetime.strptime(departure['time'], "%Y-%m-%d %H:%M")
-    arr = datetime.strptime(arrival['time'], "%Y-%m-%d %H:%M")
-    return (
-        f"{f[0]['airline']} {f[0]['flight_number']}\n"
-        f"   {departure['name']} {dep:%a %d %b, %H:%M} → "
-        f"{arrival['name']} {arr:%a %d %b, %H:%M}"
-    )
-
 def option_lines(o):
     """Two phone-friendly lines for one flight (no number)."""
     dep, arr = o['departure_time'], o['arrival_time']          
     plus = ' (+1)' if arr[:10] != dep[:10] else ''         
-    return (f"{o['airline']} · ${o['price']}\n"
+    return (f"{o['airline']} ({o['flight_number']}) · {o['currency']}{o['price']} · {o['total_duration']} \n"
             f"🛫 {o['departure_airport']} {dep[11:16]} → "
             f"🛬 {o['arrival_airport']} {arr[11:16]}{plus}")
 
@@ -71,7 +68,7 @@ def numbered(i, o):
 
 from datetime import datetime
 
-def _dt(s):                                   # "2027-02-04 09:20"
+def _dt(s):                                  
     return datetime.strptime(s, "%Y-%m-%d %H:%M")
 
 def leg_block(title, icon, segments):
@@ -92,5 +89,6 @@ def leg_block(title, icon, segments):
 
 def money(x, cur):
     return f"{cur} {x:,.0f}" if isinstance(x, (int, float)) else "n/a"
+
 
 

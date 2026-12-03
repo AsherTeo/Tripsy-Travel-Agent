@@ -19,20 +19,27 @@ def flight_parser(state:TravelState):
     print("This the paras", response.model_dump())
     return {'flight_params': response.model_dump()}
 
+import re 
+
 def outbound_flight_api(state:TravelState):
     
     params = state['flight_params']
-
+    error_msg, error_msg_rm_api = None, None 
+    
     try:
         results = client.search(params)
         best = get_best_flight(results)
     except Exception as e:
         best = None
+        error_msg = str(e)
+        if error_msg:
+            error_msg_rm_api = re.sub(r'api_key=[^&\s]+', 'api_key=REDACTED', error_msg)
 
-    if not best or 'error' in best or  not best.get('Total_Flight'):
+    if not best or 'error' in best or not best.get('Total_Flight'):
+        details = error_msg_rm_api or (best.get('error') if isinstance(best, dict) else "No flights available")
         return {
             'flight_outbound_results': None,
-            'messages': [{'role':'assistant', 'content': f"Sorry, I couldn't find flights."}]
+            'messages': [{'role':'assistant', 'content': f"Sorry, I couldn't find flights. Error: {details}"}]
         } 
     # with open('output.json', 'w') as file:
     #     json.dump(best, file, indent=4)
@@ -99,7 +106,8 @@ def select_onbound_flight_options(state:TravelState):
     """
     Summary the flight and append into a list 
     """
-    options = summary_flight(state['flight_outbound_results'])
+    currency = state['flight_params']['currency']
+    options = summary_flight(state['flight_outbound_results'], currency)
     options_list = [numbered(i, o) for i, o in enumerate(options, 1)]
 
     # for i, o in enumerate(options, 1):
@@ -178,7 +186,8 @@ def select_return_flight_options(state:TravelState):
     """
     Summary the flight and append into a list 
     """
-    options = summary_flight(state['flight_return_results'])
+    currency = state['flight_params']['currency']
+    options = summary_flight(state['flight_return_results'], currency)
     options_list = [numbered(i, o) for i, o in enumerate(options, 1)]
 
     # for i, o in enumerate(options, 1):
@@ -210,43 +219,6 @@ def select_return_flight_options(state:TravelState):
         'flight_return_params': options_list[choice - 1]
     }
     
-import re 
-
-# def summary_chosen_flight(state:TravelState):
-
-#     outbound_flight = state['flight_outbound_picked']['flights']
-#     price = 0
-
-#     if state['flight_params']['type'] == 2:
-#         outbound_value = state['flight_outbound_params']
-#         match = re.search(r"\$\d+(?:\.\d+)?", outbound_value)
-#         if match:
-#             price = match.group(0)
-#         price = int(outbound_value.split("|")[0].split("$")[1])
-#         text = (
-#                 "========== ✈️ Your trip summary ========== \n\n"
-#                 f"Outbound\n   {fmt_leg(outbound_flight)}\n\n"
-#                 f"Total (round trip): ${price}")
-        
-#         return {'messages': [{'role': 'assistant', 'content': text}]}
-    
-#     else:
-#         return_flight = state['flight_return_picked']['flights']
-#         return_value = state['flight_return_params']
-#         match = re.search(r"\$\d+(?:\.\d+)?", return_value)
-#         if match:
-#             price = match.group(0)
-    
-#         #price = int(return_value.split("|")[0].split("$")[1])
-
-#         text = (
-#             "========== ✈️ Your trip summary ========== \n\n"
-#             f"Outbound\n   {fmt_leg(outbound_flight)}\n\n"
-#             f"Return\n   {fmt_leg(return_flight)}\n\n"
-#             f"Total (round trip): {price}"
-#         )
-#     return {'messages': [{'role': 'assistant', 'content': text}]}
-
 def summary_chosen_flight(state: TravelState):
     out = state['flight_outbound_picked']
     cur = state['flight_params'].get('currency', '')
