@@ -7,13 +7,15 @@ import serpapi
 import os 
 from function import *
 import json 
+from google_booking import generate_booking_url
+import time 
 
 llm = load_llm()
 api_key = os.getenv("SERP_API_KEY")
 client = serpapi.Client(api_key=api_key)
 
 def flight_parser(state:TravelState):
-    
+    print('<<<< flight_parser')
     llm_flight_params = llm.with_structured_output(FlightParams)
     response = llm_flight_params.invoke(state['messages'])
     print("This the paras", response.model_dump())
@@ -22,18 +24,24 @@ def flight_parser(state:TravelState):
 import re 
 
 def outbound_flight_api(state:TravelState):
-    
+    print('<<<< outbound_flight_api')
     params = state['flight_params']
     error_msg, error_msg_rm_api = None, None 
-    
-    try:
-        results = client.search(params)
-        best = get_best_flight(results)
-    except Exception as e:
-        best = None
-        error_msg = str(e)
-        if error_msg:
-            error_msg_rm_api = re.sub(r'api_key=[^&\s]+', 'api_key=REDACTED', error_msg)
+
+    for attempt in range(7):
+        try:
+            results = client.search(params)
+            best = get_best_flight(results)
+            if best and 'error' not in best and best.get('Total_Flight'):
+                break 
+            details = best.get('error') if isinstance(best, dict) and best.get('error') else "No flights available"
+        except Exception as e:
+            best = None
+            details = re.sub(r'api_key=[^&\s]+', 'api_key=REDACTED', str(e))
+
+        print(f"Outbound attempt {attempt + 1} failed: {details}")
+        time.sleep(2 * (attempt + 1)) 
+
 
     if not best or 'error' in best or not best.get('Total_Flight'):
         details = error_msg_rm_api or (best.get('error') if isinstance(best, dict) else "No flights available")
@@ -44,15 +52,17 @@ def outbound_flight_api(state:TravelState):
     # with open('output.json', 'w') as file:
     #     json.dump(best, file, indent=4)
   
-    return {'flight_outbound_results': best}
+    return {'flight_outbound_results': best} 
 
 def got_flight(state:TravelState):
+    print('<<<< got_flight')
     result = state['flight_outbound_results']
     if not result:
         return 'no result'
     return 'got result'
 
 def retry_outbound_node(state:TravelState):
+    print('<<<< retry_outbound_node')
     params = state['flight_params']
     outbound_date = params['outbound_date'] 
     return_date = params['return_date'] if params['return_date'] else ""
@@ -100,6 +110,7 @@ def update_outbound_node(state:TravelState):
     }
 
 def select_onbound_flight_options(state:TravelState):
+    print('<<<< select_onbound_flight_options')
     if not state.get('flight_outbound_results'):
         return {'messages': [{'role': 'assistant', 'content': "No flights found, try different dates."}]}
 
@@ -155,7 +166,7 @@ If round trip is yes:
 """
 
 def return_flight_api(state:TravelState):
-    
+    print('<<<< return_flight_api')
     """
     Add departure_token into the flight parameter
     """
@@ -165,41 +176,52 @@ def return_flight_api(state:TravelState):
 
     params = state['flight_params']
     params['departure_token'] = departure_token
+    print('return params:',params)
 
-    try:
-        results = client.search(params)
-        best = get_best_flight(results)
-    except Exception as e:
-        best = None
-    # with open('results.json', 'w') as file:
-    #     json.dump(results.as_dict(), file, indent=4)
+    for attempt in range(7):
+        try:
+            results = client.search(params)
+            best = get_best_flight(results)
+            if best and 'error' not in best and best.get('Total_Flight'):
+                break 
+            details = best.get('error') if isinstance(best, dict) and best.get('error') else "No flights available"
+        except Exception as e:
+            best = None
+            details = re.sub(r'api_key=[^&\s]+', 'api_key=REDACTED', str(e))
 
-    # with open('best.json', 'w') as file:
-    #     json.dump(best, file, indent=4)
-    return {'flight_return_results': best or None}
+        print(f"Return attempt {attempt + 1} failed: {details}")
+        time.sleep(2 * (attempt + 1)) 
 
 
+    if not best or 'error' in best or not best.get('Total_Flight'):
+        details = (best.get('error') if isinstance(best, dict) else "No flights available")
+        return {
+            'flight_return_results': None,
+            'messages': [{'role':'assistant', 'content': f"Sorry, I couldn't find flights. Error: {details}"}]
+        } 
+    
+    return {'flight_return_results': best} 
+    
 def select_return_flight_options(state:TravelState):
+    print('<<<< select_return_flight_options')
     if not state.get('flight_return_results'):
-            return {'messages': [{'role': 'assistant', 'content': "No flights found, try different dates."}]}
+        return {'messages': [{'role': 'assistant', 'content': "No flights found, try different dates."}]}
     
     """
     Summary the flight and append into a list 
     """
     currency = state['flight_params']['currency']
     options = summary_flight(state['flight_return_results'], currency)
+    if not options:
+        print(state['flight_return_results'])  # see what's actually in there
+        return {'messages': [{'role': 'assistant', 'content': "No return flights found, try different dates."}]}
     options_list = [numbered(i, o) for i, o in enumerate(options, 1)]
-
-    # for i, o in enumerate(options, 1):
-    #     text = f" {i}) ${o['price']} | {o['airline']} | {o['departure_airport']} | {o['departure_time']} → {o['arrival_airport']} {o['arrival_time']}"  
-    #     options_list.append(text)
 
     """
     Append the options into the prompt for interrupt
     """
     n = len(options)
     date = datetime.strptime(state['flight_params']['return_date'], '%Y-%m-%d').strftime('%d %b %Y')
-    #texts = f"Flights on {date}, please select one:\n" + "\n".join(options_list)
     prompt = (f"✈️ Return flights · {date}\n\n"
               + "\n\n".join(options_list)
               + f"\n\nReply with a number (1-{n})")
@@ -219,26 +241,135 @@ def select_return_flight_options(state:TravelState):
         'flight_return_params': options_list[choice - 1]
     }
     
-def summary_chosen_flight(state: TravelState):
-    out = state['flight_outbound_picked']
-    cur = state['flight_params'].get('currency', '')
 
-    if state['flight_params']['type'] == 2:                
-        parts = [
-            "✅ Trip confirmed",
-            leg_block("Outbound", "🛫", out['flights']),
-            f"💰 Total (one-way): {money(out.get('price'), cur)}",
-        ]
-    else:                                                    
-        ret = state['flight_return_picked']
-        parts = [
-            "✅ Trip confirmed",
-            leg_block("Outbound", "🛫", out['flights']),
-            leg_block("Return", "🛬", ret['flights']),
-            f"💰 Total (round trip): {money(ret.get('price'), cur)}",
-        ]
+import traceback
 
-    return {'messages': [{'role': 'assistant', 'content': "\n\n".join(parts)}]}
+def website_api(state:TravelState):
+    print('<<<< website_api')
+    if not state.get('flight_params'):
+        return {'messages': [{'role': 'assistant', 'content': "No flights found, try different dates."}]}
+    
+    params = state['flight_params']
+    currency = params['currency']
+
+    if params['type'] == 1:
+        if not state.get('flight_return_picked'):
+            return {'messages': [{'role': 'assistant', 'content': "No flights found, try different dates."}]}
+        
+        return_infor = state['flight_return_picked']
+        booking_token = return_infor['booking_token'] if isinstance(return_infor, dict) else return_infor.booking_token
+
+    else:
+        if not state.get('flight_outbound_picked'):
+            return {'messages': [{'role': 'assistant', 'content': "No flights found, try different dates."}]}
+        
+        outbound_infor = state['flight_outbound_picked']
+        booking_token = outbound_infor['booking_token'] if isinstance(outbound_infor, dict) else outbound_infor.booking_token
+
+    params['booking_token'] = booking_token
+
+    try:
+        results = client.search(params)
+        booking_options = summary_booking_options(results, currency)
+       
+    except Exception as e:
+        #traceback.print_exc()
+        booking_options = f"Booking search failed: {e}"
+    print('booking options', booking_options)
+
+    return{
+        'booking_results':booking_options,
+    }
+
+def website_options(state:TravelState):
+    print('<<<< website_options')
+    if not state.get('booking_results'):
+        return {'messages': [{'role': 'assistant', 'content': "No flights found, try different dates."}]}
+    
+    """
+    Summary the flight and append into a list 
+    """
+    options = state.get('booking_results')
+    if not options:
+        return {'book_anot': 'n'}
+    options_list = [numbered2(i, o) for i, o in enumerate(options, 1)]
+
+    """
+    Append the options into the prompt for interrupt
+    """
+    summary = summary_chosen_flight(state)
+    prompt = (
+            f"{summary}\n\n"
+            f"{'─' * 28}\n"
+            "🌐 Available booking websites\n"
+            f"{'─' * 28}\n\n"
+            + "\n\n".join(options_list)
+            + f"\n\n{'─' * 28}\n"
+            "What would you like to do?\n\n"
+            " [y] Finish, I'm happy with these options\n"
+            " [n] I want more options"
+
+    )
+    
+    valid = ['y', 'n']
+
+    answer = interrupt(prompt)
+
+    while str(answer).strip() not in valid:
+        answer = interrupt("Please reply with y or n only.")
+
+    return {
+        #'messages': [{'role': 'assistant', 'content': f'Return website confirmed: {options_list[choice - 1]}'}],
+        #'flight_return_picked': state['flight_return_results']['Total_Flight'][choice - 1],
+        'book_anot': answer
+    }
+
+def book_no(state:TravelState):
+    print('<<<< book_no')
+    book_anot = state['book_anot']
+    if book_anot == 'y':
+        return 'yes'
+    return 'no'
+
+def google_flight_result(state:TravelState):
+    print('<<<< google_flight_result')
+    
+    parms = state['flight_params']
+    outbound_pick = state['flight_outbound_picked']
+    return_pick = state['flight_return_picked']
+
+    out = outbound_pick['flights'][0]['flight_number']
+    ret = return_pick['flights'][0]['flight_number']
+
+    outbound = {
+        "date": parms['outbound_date'],
+        "origin": parms['departure_id'],
+        "destination": parms['arrival_id'],
+        "airline": out.split(' ')[0],
+        "flight_number": out.split(' ')[1],
+        
+    }  
+
+    returning = {
+        "date": parms['return_date'],
+        "origin": parms['arrival_id'],
+        "destination": parms['departure_id'],
+        "airline": ret.split(' ')[0],
+        "flight_number": ret.split(' ')[1],
+            
+    } 
+
+    adult = parms['adults']
+    url = generate_booking_url(outbound, returning, adult)
+    google_flight = google_url(url)
+    prompt = (
+        "No problem, here's another way to book 👇\n\n"
+        f"🛫 {out} · {parms['departure_id']} → {parms['arrival_id']} · {parms['outbound_date']}\n"
+        f"🛬 {ret} · {parms['arrival_id']} → {parms['departure_id']} · {parms['return_date']}\n\n"
+        f"🔗 [Compare booking options]({google_flight})\n\n"
+        "Prices may differ slightly from what's shown above."
+    )
+    return {'messages': [{'role': 'assistant', 'content': prompt}]}
 
 def flight_end(state:TravelState):
 

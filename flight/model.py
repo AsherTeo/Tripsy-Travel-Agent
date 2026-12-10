@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Literal, Optional
+from typing import Literal, Optional, List
 
 class FlightParams(BaseModel):
     engine: Literal['google_flights'] = 'google_flights'
@@ -31,8 +31,8 @@ class FlightParams(BaseModel):
     deep_search : bool =  True
     no_cache: bool = True
      
-    exclude_airlines : Optional[str] = None 
-    include_airlines : Optional[str] = None
+    # exclude_airlines : Optional[List[str]] = Field(default='None', description="Return the user request airlines")
+    # include_airlines : Optional[List[str]] = Field(default='None', description="Return the user request airlines")
         
     #multi_city_json: Dict = Field(default_factory=dict)
     
@@ -41,14 +41,14 @@ class FlightParams(BaseModel):
     # infants_in_seat: int = 0
     # infants_on_lap : int = 0
     
+    outbound_times:Optional[str] = Field(default=None, description=("Departure time window as 'start_hour,end_hour' in 24-hour clock, whole hours only, "
+                                                                      "no spaces, no colons. Example: 2 am to 6 am -> '2,6'; 11 am to 7 pm -> '11,19'. "
+                                                                      "Leave null if the user gave no time preference."))
     
-    
-    outbound_times:Optional[str] = None
-    return_times: Optional[str] = None
-    
+    return_times: Optional[str] = Field(default=None, description=("Return flight departure time window as 'start_hour,end_hour' in 24-hour clock, "
+                                                                     "whole hours only, no spaces, no colons. Example: 4 pm to midnight -> '16,23'. "
+                                                                     "Leave null if the user gave no time preference."))
     # max_price : Optional[int] = None 
-    # outbound_times : Optional[str] = None 
-    # return_times : Optional[str] = None 
     # max_duration : Optional[int] = None 
 
 class AirlineNames(BaseModel):
