@@ -119,6 +119,8 @@ def select_onbound_flight_options(state:TravelState):
     """
     currency = state['flight_params']['currency']
     options = summary_flight(state['flight_outbound_results'], currency)
+    if not options:
+        return {'messages': [{'role': 'assistant', 'content': "No flights found."}]}
     options_list = [numbered(i, o) for i, o in enumerate(options, 1)]
 
     # for i, o in enumerate(options, 1):
@@ -335,41 +337,59 @@ def google_flight_result(state:TravelState):
     print('<<<< google_flight_result')
     
     parms = state['flight_params']
-    outbound_pick = state['flight_outbound_picked']
-    return_pick = state['flight_return_picked']
-
-    out = outbound_pick['flights'][0]['flight_number']
-    ret = return_pick['flights'][0]['flight_number']
-
-    outbound = {
-        "date": parms['outbound_date'],
-        "origin": parms['departure_id'],
-        "destination": parms['arrival_id'],
-        "airline": out.split(' ')[0],
-        "flight_number": out.split(' ')[1],
-        
-    }  
-
-    returning = {
-        "date": parms['return_date'],
-        "origin": parms['arrival_id'],
-        "destination": parms['departure_id'],
-        "airline": ret.split(' ')[0],
-        "flight_number": ret.split(' ')[1],
-            
-    } 
-
     adult = parms['adults']
-    url = generate_booking_url(outbound, returning, adult)
-    google_flight = google_url(url)
-    prompt = (
-        "No problem, here's another way to book 👇\n\n"
-        f"🛫 {out} · {parms['departure_id']} → {parms['arrival_id']} · {parms['outbound_date']}\n"
-        f"🛬 {ret} · {parms['arrival_id']} → {parms['departure_id']} · {parms['return_date']}\n\n"
-        f"🔗 [Compare booking options]({google_flight})\n\n"
-        "Prices may differ slightly from what's shown above."
-    )
-    return {'messages': [{'role': 'assistant', 'content': prompt}]}
+    travel_class = parms['travel_class']
+    types = parms['type']
+    children = parms['children']
+    infants = parms['infants_in_seat']
+
+    outbound_pick = state['flight_outbound_picked']
+    out = outbound_pick['flights'][0]['flight_number']
+    outbound = {
+            "date": parms['outbound_date'],
+            "origin": parms['departure_id'],
+            "destination": parms['arrival_id'],
+            "airline": out.split(' ')[0],
+            "flight_number": out.split(' ')[1],
+        }  
+    
+    if parms['type'] == 2:
+        
+        url = generate_booking_url(adult, travel_class, types, children, infants, outbound, returning = None )
+        google_flight = google_url(url)
+        prompt = (
+            "No problem, here's another way to book 👇\n\n"
+            f"🛫 {out} · {parms['departure_id']} → {parms['arrival_id']} · {parms['outbound_date']}\n"
+            f"🔗 [Compare booking options]({google_flight})\n\n"
+            "Prices may differ slightly from what's shown above."
+        )
+        return {'messages': [{'role': 'assistant', 'content': prompt}]}
+        
+    else: 
+        
+        return_pick = state['flight_return_picked']
+        ret = return_pick['flights'][0]['flight_number']
+
+        returning = {
+            "date": parms['return_date'],
+            "origin": parms['arrival_id'],
+            "destination": parms['departure_id'],
+            "airline": ret.split(' ')[0],
+            "flight_number": ret.split(' ')[1],
+                
+        } 
+
+        
+        url = generate_booking_url(adult, travel_class, types, children, infants, outbound, returning)
+        google_flight = google_url(url)
+        prompt = (
+            "No problem, here's another way to book 👇\n\n"
+            f"🛫 {out} · {parms['departure_id']} → {parms['arrival_id']} · {parms['outbound_date']}\n"
+            f"🛬 {ret} · {parms['arrival_id']} → {parms['departure_id']} · {parms['return_date']}\n\n"
+            f"🔗 [Compare booking options]({google_flight})\n\n"
+            "Prices may differ slightly from what's shown above."
+        )
+        return {'messages': [{'role': 'assistant', 'content': prompt}]}
 
 def flight_end(state:TravelState):
 

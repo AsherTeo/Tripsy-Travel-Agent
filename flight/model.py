@@ -31,14 +31,20 @@ class FlightParams(BaseModel):
     deep_search : bool =  True
     no_cache: bool = True
      
-    # exclude_airlines : Optional[List[str]] = Field(default='None', description="Return the user request airlines")
-    # include_airlines : Optional[List[str]] = Field(default='None', description="Return the user request airlines")
+    # exclude_airlines : Optional[List[str]] = Field(default=None, description="Airlines to exclude, as 2-character IATA codes. "
+    #                                                                          "Example: 'avoid Scotts and AirAsia' -> ['TR', 'AK']. "
+    #                                                                          "Leave null if the user didn't ask to exclude any.")
+    
+    # include_airlines : Optional[List[str]] = Field(default=None, description="Only show these airlines, as 2-character IATA codes. "
+    #                                                                          "Example: 'only Singapore Airlines' -> ['SQ']. "
+    #                                                                          "Leave null if the user has no airline preference."),
+
         
     #multi_city_json: Dict = Field(default_factory=dict)
     
     adults : int 
-    # children : Optional[int] 
-    # infants_in_seat: int = 0
+    children : Optional[int] = Field(default= 0, description='Number of children aged 2 to 11. Leave 0 if none.')
+    infants_in_seat: Optional[int] = Field(default= 0, description='Number of infants under age 2 who will have their own seat. Leave 0 if none.')
     # infants_on_lap : int = 0
     
     outbound_times:Optional[str] = Field(default=None, description=("Departure time window as 'start_hour,end_hour' in 24-hour clock, whole hours only, "

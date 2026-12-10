@@ -64,7 +64,7 @@ def generate_tfu():
 
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
-def generate_booking_url(outbound,returning,adult,currency="SGD",language="en",country="sg"):
+def generate_booking_url(adult, travel_class, types, children, infants, outbound,returning,currency="SGD",language="en",country="sg"):
     data = b""
 
     # Outer protobuf fields observed in your example
@@ -73,18 +73,24 @@ def generate_booking_url(outbound,returning,adult,currency="SGD",language="en",c
 
     # Outbound and return flight segments
     data += encode_flight(**outbound)
-    data += encode_flight(**returning)
+
+    if returning :
+        data += encode_flight(**returning)
 
     # Remaining settings copied from your example 
     
-    data += encode_int(8, 1) * adult # adults                                         
-    #data += encode_int(8, 2) 
-    data += encode_int(9, 1) # economic 
+    data += encode_int(8, 1) * adult # 1 : adults, 2: Children, 3: Infants, 4: Infants on lap   
+    if children:
+        data += encode_int(8, 2) * children           
+    if infants:
+        data += encode_int(8, 3) * infants                                  
+    #data += encode_int(8, 2) # 
+    data += encode_int(9, travel_class) # 1 : Economy, 2: Premium Economy, 3: Business, 4: First 
 
     nested = encode_int(1, (1 << 64) - 1)
     data += encode_bytes(16, nested)
 
-    data += encode_int(19, 1)
+    data += encode_int(19, types) # 1: Round-way, 2: One-way
 
     # Base64 URL-safe encoding
     tfs = base64.urlsafe_b64encode(data).decode()
@@ -104,26 +110,26 @@ def generate_booking_url(outbound,returning,adult,currency="SGD",language="en",c
     )
 
 
-# =====================================
-# YOUR FLIGHTS
-# =====================================
+# # =====================================
+# # YOUR FLIGHTS
+# # =====================================
 
-outbound = {
-    "date": "2027-02-24",
-    "origin": "SIN",
-    "destination": "EWR",
-    "airline": "SQ",
-    "flight_number": "22",
+# outbound = {
+#     "date": "2027-02-24",
+#     "origin": "SIN",
+#     "destination": "EWR",
+#     "airline": "SQ",
+#     "flight_number": "22",
     
-}
+# }
 
-returning = {
-    "date": "2027-02-27",
-    "origin": "EWR",
-    "destination": "SIN",
-    "airline": "SQ",
-    "flight_number": "21",
-}
+# returning = {
+#     "date": "2027-02-27",
+#     "origin": "EWR",
+#     "destination": "SIN",
+#     "airline": "SQ",
+#     "flight_number": "21",
+# }
 
 
 
