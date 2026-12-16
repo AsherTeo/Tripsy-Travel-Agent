@@ -1,6 +1,6 @@
 from states import TravelState
 from langgraph.types import interrupt
-from langchain.messages import SystemMessage, HumanMessage
+from langchain.messages import SystemMessage, HumanMessage, ToolMessage, AIMessage
 from model_llm import load_llm
 from flight.model import FlightParams
 import serpapi
@@ -8,27 +8,104 @@ import os
 from function import *
 import json 
 from google_booking import generate_booking_url
+from tools.tool import clarify
 import time 
-
+import re 
+from datetime import date
 llm = load_llm()
 api_key = os.getenv("SERP_API_KEY")
 client = serpapi.Client(api_key=api_key)
 
-def flight_parser(state:TravelState):
-    print('<<<< flight_parser')
-    llm_flight_params = llm.with_structured_output(FlightParams)
-    response = llm_flight_params.invoke(state['messages'])
-    print("This the paras", response.model_dump())
-    return {'flight_params': response.model_dump()}
 
-import re 
+
+# def flight_parser(state:TravelState):
+#     print('<<<< flight_parser')
+#     llm_flight_params = llm.with_structured_output(FlightParams)
+#     response = llm_flight_params.invoke(state['messages'])
+#     print("This the paras", response.model_dump())
+#     return {'flight_params': response.model_dump()}
+
+SYSTEM = """
+You are a flight booking assistant. Today is {today}.
+
+Your job is to collect all required flight information
+before calling FlightParams.
+
+REQUIRED INFORMATION:
+1. Departure airport / city
+2. Destination airport / city
+3. Departure date (including year)
+4. Trip type (one-way or round-trip)
+5. Return date (only for round-trip)
+6. Number of adults
+7. Cabin class
+
+CONVERSATION RULES:
+
+1. If any required information is missing or ambiguous,
+   you MUST call the clarify tool.
+
+2. Ask exactly ONE question per clarify call.
+
+3. Never combine multiple questions into one call.
+
+4. Wait for the user's answer before asking another question.
+
+5. After receiving an answer, check the conversation
+   history for information already provided.
+
+6. Do not ask for information that has already been provided.
+
+7. Validate dates and years. If the year is missing,
+   clarify the year.
+
+8. Confirm the departure and destination airports
+   using their IATA codes when necessary.
+
+9. Once all required information is collected,
+   call FlightParams.
+
+10. Do not respond with normal text when you need
+    to ask a clarification question. Use clarify.
+"""
+
+
+def flight_parser(state: TravelState):
+    print('<<<< flight_parser')
+    llm_bind = llm.bind_tools([clarify, FlightParams])
+    message = [SystemMessage(SYSTEM.format(today=date.today().isoformat()))] + list(state['messages'])
+    
+    for _ in range(10):
+        ai = llm_bind.invoke(message)
+        print('TOOL CALLS:', ai.tool_calls) 
+        if not ai.tool_calls:
+            print("LLM returned no tool calls")
+            message.append(ai)
+            continue
+        
+        call = ai.tool_calls[0]
+        
+        if call['name'] == 'clarify':
+            answer = clarify.invoke(call['args'])
+            message += [ai, ToolMessage(answer, tool_call_id=call['id'])]
+            continue
+
+        try:
+            params = FlightParams(**call['args']).model_dump()
+        except Exception as e:
+            message += [ai, ToolMessage(f'Invalid params: {e}. Fix and call FlightParams again.', tool_call_id=call['id'])]
+            continue
+        print('This the paras', params)
+        return {'flight_params': params}
+
+    return {'messages': [AIMessage("Sorry, I still need more info to search flights.")]}
 
 def outbound_flight_api(state:TravelState):
     print('<<<< outbound_flight_api')
     params = state['flight_params']
     error_msg, error_msg_rm_api = None, None 
 
-    for attempt in range(7):
+    for attempt in range(5):
         try:
             results = client.search(params)
             best = get_best_flight(results)
@@ -38,20 +115,57 @@ def outbound_flight_api(state:TravelState):
         except Exception as e:
             best = None
             details = re.sub(r'api_key=[^&\s]+', 'api_key=REDACTED', str(e))
+        
+        prompt = f"""
+                    You are a flight search failure analyser for a travel agent.
+        
+                    Analyse why the flight search failed.
+        
+                    Today's date: {date.today()}
 
-        print(f"Outbound attempt {attempt + 1} failed: {details}")
+                    Flight parameter : {state['flight_params']}
+
+                    Flight search information:
+                    {details}
+        
+                    Check the following:
+        
+                    1. OUTBOUND DATE
+                    Calculate the number of days between today's date and outbound_date.
+                    If outbound_date is more than 300 days ahead of today, include this as a possible problem.
+                            
+                    2. AIRPORT VALIDITY
+                    Check whether departure_id and arrival_id appear to be valid IATA airport codes.
+
+                    3. RETURN DATE
+                    If a return date exists, check whether it is afterthe outbound date.
+                    If there is no return date, treat it as a one-way flight.
+        
+                    4. API FAILURE
+                    - Determine whether the failure appears to be caused byinvalid parameters, no available flights, or an API issue.
+        
+                    RESPONSE RULES:
+                    Do not recommend stops.
+                    Explain the possible reason in simple and concise language LESS THAN 20 words.
+
+                    """
+        
+        reason_for_failure = llm.invoke(prompt)
+
+        print(f"Outbound attempt {attempt + 1} failed: {reason_for_failure.content}")
         time.sleep(2 * (attempt + 1)) 
-
-
+        
     if not best or 'error' in best or not best.get('Total_Flight'):
-        details = error_msg_rm_api or (best.get('error') if isinstance(best, dict) else "No flights available")
+        details = (error_msg_rm_api or (best.get('error') if isinstance(best, dict) else "No flights available"))
+
+        
         return {
             'flight_outbound_results': None,
-            'messages': [{'role':'assistant', 'content': f"Sorry, I couldn't find flights. Error: {details}"}]
-        } 
-    # with open('output.json', 'w') as file:
-    #     json.dump(best, file, indent=4)
-  
+            'flight_failure_diagnosis': reason_for_failure.content
+        }
+        # with open('output.json', 'w') as file:
+        #     json.dump(best, file, indent=4)
+    
     return {'flight_outbound_results': best} 
 
 def got_flight(state:TravelState):
@@ -66,8 +180,10 @@ def retry_outbound_node(state:TravelState):
     params = state['flight_params']
     outbound_date = params['outbound_date'] 
     return_date = params['return_date'] if params['return_date'] else ""
-    dates = outbound_date + f"'to {return_date}'"
-    msg = f"Sorry, there are no flights from {params['departure_id']} to {params['arrival_id']} on {dates}"
+    dates = (f"{outbound_date} to {return_date}"if return_date else outbound_date) 
+    msg = (f"Sorry, there are no flights from {params['departure_id']} to {params['arrival_id']} on {dates}.\n\n "
+           f"Reason: {state['flight_failure_diagnosis']}"
+        )
 
     valid = ['y', 'n']
     answer = interrupt(f'{msg}. \nDo you want to retry? (y/n)')
@@ -111,6 +227,7 @@ def update_outbound_node(state:TravelState):
 
 def select_onbound_flight_options(state:TravelState):
     print('<<<< select_onbound_flight_options')
+    print('RESULTS:', repr(state.get('flight_outbound_results'))[:500])
     if not state.get('flight_outbound_results'):
         return {'messages': [{'role': 'assistant', 'content': "No flights found, try different dates."}]}
 

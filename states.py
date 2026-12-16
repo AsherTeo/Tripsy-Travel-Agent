@@ -14,7 +14,8 @@ class TravelState(MessagesState):
     flight_return_results: dict
     flight_return_picked:List| None
     flight_return_params: dict| None 
-
+    flight_failure_diagnosis: str 
+    
     booking_results: dict
     book_anot: str
     try_again : str
