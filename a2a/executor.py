@@ -11,8 +11,19 @@ from build_graph.build_graph_flight import graph
 from langgraph.types import Command
 from langchain.messages import AIMessage
 
+def cli_ask(question, options):
+    print("\nAI:", question)
+    for i, o in enumerate(options, 1):
+        print(f"  {i}. {o}")
+    if options:
+        print("(Reply with a number, or type your own answer)")
+    return input("User: ")
+
+
+
 class Flight_executor(AgentExecutor):
 
+  
     async def execute(self, context:RequestContext, event_queue: EventQueue):
 
         """
