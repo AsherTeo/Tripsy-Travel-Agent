@@ -12,6 +12,7 @@ from tools.tool import clarify
 import time 
 import re 
 from datetime import date
+
 llm = load_llm()
 api_key = os.getenv("SERP_API_KEY")
 client = serpapi.Client(api_key=api_key)
@@ -31,7 +32,7 @@ You are a flight booking assistant. Today is {today}.
 Your job is to collect all required flight information
 before calling FlightParams.
 
-REQUIRED INFORMATION:
+REQUIRED INFORMATION!!!:
 1. Departure airport / city
 2. Destination airport / city
 3. Departure date (including year)
@@ -67,45 +68,84 @@ CONVERSATION RULES:
 
 10. Do not respond with normal text when you need
     to ask a clarification question. Use clarify.
+
+ERROR HANDLING:
+
+11. If an error diagnosis or correction recommendation
+    is provided in the conversation history, analyse it
+    before proceeding.
+
+12. If the IATA code is invalid or ambiguous,
+    use clarify to ask the user to confirm the correct airport.
+
+13. If no flights are available,
+    use clarify to ask the user which search parameter
+    they would like to change.
+
+14. If a parameter is incorrect or invalid,
+    identify the affected parameter and use clarify
+    to obtain the corrected value.
+
+14a. Do not recommend no-op choice. 
+    If the date is out of range only offer actionable options 
+    such as a valid date or change route. 
+    Never ask user to wait the date/notification.
+
+15. Preserve all existing valid flight parameters.
+    Do not ask the user to repeat previously provided
+    information.
+
+16. After receiving the corrected information,
+    call FlightParams with the updated parameters.
 """
 
+def check_query(state:TravelState):
+    print('<<<< check query')
+    llm_bind = llm.bind_tools([clarify, FlightParams])
+    message = [SystemMessage(SYSTEM.format(today=date.today().isoformat()))] + list(state['messages'])
+
+    ai = llm_bind.invoke(message)
+    print('TOOL CALLS:', ai.tool_calls) 
+
+    if not ai.tool_calls:
+        return {'messages': [ai], 'check_tools': 'end'}
+    
+    call = ai.tool_calls[0]
+    if call['name'] == 'clarify':
+        return {'messages':[ai], 'check_tools': 'tools'}
+    return {'messages':[ai],  'check_tools': 'parser'}
+
+def router(state:TravelState):
+    if not state['check_tools']:
+        return 'End'
+    return 'tools' if state['check_tools'] == 'tools' else 'parser'
+
+def clarify_node(state:TravelState):
+    print('<<<<< clarify')
+    call = state['messages'][-1].tool_calls[0] 
+    answer = clarify.invoke(call['args'])
+    return{'messages': ToolMessage(content=str(answer), tool_call_id=call['id'])}
 
 def flight_parser(state: TravelState):
     print('<<<< flight_parser')
-    llm_bind = llm.bind_tools([clarify, FlightParams])
-    message = [SystemMessage(SYSTEM.format(today=date.today().isoformat()))] + list(state['messages'])
-    
-    for _ in range(10):
-        ai = llm_bind.invoke(message)
-        print('TOOL CALLS:', ai.tool_calls) 
-        if not ai.tool_calls:
-            print("LLM returned no tool calls")
-            message.append(ai)
-            continue
-        
-        call = ai.tool_calls[0]
-        
-        if call['name'] == 'clarify':
-            answer = clarify.invoke(call['args'])
-            message += [ai, ToolMessage(answer, tool_call_id=call['id'])]
-            continue
+    call = state['messages'][-1].tool_calls[0]
 
-        try:
-            params = FlightParams(**call['args']).model_dump()
-        except Exception as e:
-            message += [ai, ToolMessage(f'Invalid params: {e}. Fix and call FlightParams again.', tool_call_id=call['id'])]
-            continue
-        print('This the paras', params)
-        return {'flight_params': params}
+    try:
+        params = FlightParams(**call['args']).model_dump()
+    except Exception as e:
+        return {'messages': ToolMessage(f'Invalid params: {e}. Fix and call FlightParams again.', tool_call_id=call['id']),
+                'flight_params': None}
 
-    return {'messages': [AIMessage("Sorry, I still need more info to search flights.")]}
+    print('This the paras', params)
+    return {'messages': [ToolMessage(content='Flight parameters saved',tool_call_id=call['id'])],
+            'flight_params': params}
 
 def outbound_flight_api(state:TravelState):
     print('<<<< outbound_flight_api')
     params = state['flight_params']
     error_msg, error_msg_rm_api = None, None 
 
-    for attempt in range(5):
+    for attempt in range(3):
         try:
             results = client.search(params)
             best = get_best_flight(results)
@@ -146,7 +186,7 @@ def outbound_flight_api(state:TravelState):
         
                     RESPONSE RULES:
                     Do not recommend stops.
-                    Explain the possible reason in simple and concise language LESS THAN 20 words.
+                    Explain the possible reason in simple and concise language LESS THAN 30 words.
 
                     """
         
@@ -168,62 +208,47 @@ def outbound_flight_api(state:TravelState):
     
     return {'flight_outbound_results': best} 
 
-def got_flight(state:TravelState):
+def autofix_error(state:TravelState):
+    print('<<<< autofix')
+    error = state['flight_failure_diagnosis']
+    param = state['flight_params'] 
+
+    prompt = f"""
+             You are a flight-search error diagnosis and correction agent.
+             Existing flight parameters:
+             {param}
+
+             Flight search failure:
+             {error}
+
+             Analyse the failure and determine how to resolve it.
+
+             Your responsibilities:
+
+             1. Identify the root cause of the failure.
+
+             2. Recommend the appropriate next step:
+
+            - Invalid or ambiguous IATA code:
+                Use clarify to ask the user to confirm or select
+                the correct airport.
+            - No flights available:
+               Recommend asking the user whether they want to
+               change their dates or destination.
+            - Parameter-related error:
+                Identify the incorrect parameter and recommend
+                what information needs correction.
+
+             """
+    return {'messages': prompt,
+            'flight_failure_diagnosis': None}
+
+def got_flight(state:TravelState):  
     print('<<<< got_flight')
     result = state['flight_outbound_results']
     if not result:
         return 'no result'
     return 'got result'
-
-def retry_outbound_node(state:TravelState):
-    print('<<<< retry_outbound_node')
-    params = state['flight_params']
-    outbound_date = params['outbound_date'] 
-    return_date = params['return_date'] if params['return_date'] else ""
-    dates = (f"{outbound_date} to {return_date}"if return_date else outbound_date) 
-    msg = (f"Sorry, there are no flights from {params['departure_id']} to {params['arrival_id']} on {dates}.\n\n "
-           f"Reason: {state['flight_failure_diagnosis']}"
-        )
-
-    valid = ['y', 'n']
-    answer = interrupt(f'{msg}. \nDo you want to retry? (y/n)')
-    while answer not in valid:
-        answer = interrupt(f"Invalid. Do you want to retry? (y/n)")
-
-    return {'try_again': answer.strip()}
-
-def yes_node(state:TravelState):
-    options = state['try_again']
-    if options == 'y':
-        return 'yes'
-    if options == 'n':
-        return 'no'
-
-def update_outbound_node(state:TravelState):
-
-    answer = interrupt('Please type in your new request')
-    user_params = state['flight_params']
-
-    prompt = (
-        f"This is user previous search information {user_params}"
-        f"This is user new reqirement {answer}"
-        "Keep everything the same except the user requirements"
-        "Example: if the user type 2026, then just change the year keep the rest untouched"
-        "Example: if the user type a whole new requirement, change everything accordingly"
-    )
-
-    llm_flight_params = llm.with_structured_output(FlightParams)
-    
-    new_params = llm_flight_params.invoke(prompt)
-
-    return {
-        "messages": [HumanMessage(content=answer)],
-        'flight_params': new_params.model_dump(),
-        "flight_outbound_results": None,
-        "flight_outbound_picked": None,
-        "flight_outbound_params": None,
-        
-    }
 
 def select_onbound_flight_options(state:TravelState):
     print('<<<< select_onbound_flight_options')
@@ -445,7 +470,11 @@ def website_options(state:TravelState):
 
 def book_no(state:TravelState):
     print('<<<< book_no')
+    if not state['book_anot']:
+        return {'messages':[{'role':'assistant', 'content': 'There is no result'}]}
+    
     book_anot = state['book_anot']
+    
     if book_anot == 'y':
         return 'yes'
     return 'no'

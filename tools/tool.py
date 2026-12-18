@@ -11,31 +11,28 @@ class ClarifyInput(BaseModel):
     options: Optional[List[str]] = Field(description= 'Up to 3 clear options plus others as the last one. ' \
                                                       'If the user only gave a country, list its popular airports.'
                                                       'Leave null for open questions like dates.')
-
-
-_ask = None                      
-
-def set_ask_callback(fn):
-    global _ask
-    _ask = fn                    
-
-def ask(question, options=None):
-    if _ask is None:
-        raise RuntimeError("Call set_ask_callback() in main.py first")
-    return str(_ask(question, options or [])).strip()
-
+  
 @tool(args_schema=ClarifyInput)
 def clarify(question: str, options: Optional[List[str]]):
     """Ask the user to clarify missing or ambiguous information"""
 
     options = (options or [])[:4]
+    prompt = question
 
-    answer = ask(question, options)          
+    prompt += "\n" + "\n".join(f"{i}. {o}" for i, o in enumerate(options, 1))
+    if options:
+        prompt += f"\n (Reply with 1 to {len(options)}, or type your own answer)"
 
-    if options and answer.isdigit() and 1 <= int(answer) <= len(options):
-        return options[int(answer) - 1]
+    answer = interrupt(prompt)          
+    choice = str(answer).strip()
+
+    if choice and choice.isdigit() and 1 <= int(choice) <= len(options):
+        return options[int(choice) - 1]
 
     return answer
+
+
+
 
 
 

@@ -5,6 +5,8 @@ from flight.model import FlightParams
 from itinerary.model import ItineraryParams 
 
 class TravelState(MessagesState):
+    check_tools: str
+
     flight_params: FlightParams | None
 
     flight_outbound_results: dict
